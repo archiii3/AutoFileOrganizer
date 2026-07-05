@@ -7,14 +7,6 @@ Downloads/
 import os
 import shutil
 
-# File type categories
-FILE_TYPES = {
-    "Images": [".jpg", ".jpeg", ".png", ".gif"],
-    "Documents": [".pdf", ".docx", ".txt", ".xlsx"],
-    "Videos": [".mp4", ".mkv", ".avi"],
-    "Music": [".mp3", ".wav"],
-}
-
 def organize_files(directory):
     for filename in os.listdir(directory):
         file_path = os.path.join(directory, filename)
@@ -41,10 +33,14 @@ if __name__ == "__main__":
 python organizer.py
 name: CI
 
-on:
-  push:
-    branches: [main]
-  pull_request:
+# File type categories
+FILE_TYPES = {
+    "Images": [".jpg", ".jpeg", ".png", ".gif"],
+    "Documents": [".pdf", ".docx", ".txt", ".xlsx"],
+    "Videos": [".mp4", ".mkv", ".avi"],
+    "Music": [".mp3", ".wav"],
+}
+
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
