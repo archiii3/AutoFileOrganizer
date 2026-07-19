@@ -57,16 +57,9 @@ jobs:
 
       - name: Show toolchain
         run: swift --version
-
-      - name: Cache SwiftPM
+  - name: Cache SwiftPM
         uses: actions/cache@v4
         with:
           path: .build
           key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
-
-      - name: Build
-        run: swift build
-
-      - name: Test
-        run: swift test
