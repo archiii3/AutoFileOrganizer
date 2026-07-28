@@ -41,7 +41,11 @@ FILE_TYPES = {
                     shutil.move(file_path, folder_path)
                     moved = True
                     break
-
+jobs:
+  build-test:
+    name: Build & Test
+    # PalmierPro targets macOS 26 (Tahoe), arm64 only. Requires a macOS 26 runner image.
+    runs-on: macos-26
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
