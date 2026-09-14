@@ -1,71 +1,266 @@
-Downloads/
-├── Images/
-├── Documents/
-├── Videos/
-├── Music/
-└── Others/
+#!/usr/bin/env python3
+
+"""
+PulseForge
+A lightweight developer productivity toolkit for the command line.
+
+Features:
+- Project overview
+- Git repository status
+- File statistics
+- Lines of code estimation
+- Directory size
+- Clean terminal output
+
+Usage:
+    python pulseforge.py
+    python pulseforge.py /path/to/project
+"""
+
 import os
-import shutil
+import sys
+import subprocess
+from pathlib import Path
+from collections import Counter
 
-def organize_files(directory):
-    for filename in os.listdir(directory):
-        file_path = os.path.join(directory, filename)
 
-        if os.path.isfile(file_path):
-            moved = False
-        
+# --------------------------------------------------
+# Configuration
+# --------------------------------------------------
 
-            if not moved:
-                other_path = os.path.join(directory, "Others")
-                os.makedirs(other_path, exist_ok=True)
-                shutil.move(file_path, other_path)
-  other_path = os.path.join(directory, "Others")
-                os.makedirs(other_path, exist_ok=True)
-                shutil.move(file_path, other_path)
-if __name__ == "__main__":
-    target_directory = input("Enter directory path to organize: ")
-    organize_files(target_directory)
-    print("✅ Files organized successfully!")
-python organizer.py
-name: CI
-
-# File type categories
-FILE_TYPES = {
-    "Images": [".jpg", ".jpeg", ".png", ".gif"],
-    "Documents": [".pdf", ".docx", ".txt", ".xlsx"],
-    "Videos": [".mp4", ".mkv", ".avi"],
-    "Music": [".mp3", ".wav"],
+IGNORED_DIRS = {
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    ".idea",
+    ".vscode",
 }
- for folder, extensions in FILE_TYPES.items():
-                if filename.lower().endswith(tuple(extensions)):
-                    folder_path = os.path.join(directory, folder)
-                    os.makedirs(folder_path, exist_ok=True)
-                    shutil.move(file_path, folder_path)
-                    moved = True
-                    break
-jobs:
-  build-test:
-    name: Build & Test
-    # PalmierPro targets macOS 26 (Tahoe), arm64 only. Requires a macOS 26 runner image.
-    runs-on: macos-26
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
-jobs:
-  build-test:
-    name: Build & Test
-    # PalmierPro targets macOS 26 (Tahoe), arm64 only. Requires a macOS 26 runner image.
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
+CODE_EXTENSIONS = {
+    ".py", ".js", ".ts", ".jsx", ".tsx",
+    ".java", ".c", ".cpp", ".h", ".hpp",
+    ".go", ".rs", ".rb", ".php",
+    ".swift", ".kt", ".kts",
+    ".html", ".css", ".scss",
+    ".sh", ".sql", ".vue",
+}
 
-      - name: Show toolchain
-        run: swift --version
-  - name: Cache SwiftPM
-        uses: actions/cache@v4
-        with:
-          path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+
+# --------------------------------------------------
+# Terminal Helpers
+# --------------------------------------------------
+
+def line(char="─", length=58):
+    print(char * length)
+
+
+def title(text):
+    print()
+    line("═")
+    print(f"  {text}")
+    line("═")
+
+
+def format_size(size):
+    """Convert bytes into a readable format."""
+    units = ["B", "KB", "MB", "GB", "TB"]
+
+    for unit in units:
+        if size < 1024:
+            return f"{size:.2f} {unit}"
+        size /= 1024
+
+    return f"{size:.2f} PB"
+
+
+# --------------------------------------------------
+# Project Scanner
+# --------------------------------------------------
+
+def scan_project(root):
+    """Scan project files and collect useful statistics."""
+
+    stats = {
+        "files": 0,
+        "directories": 0,
+        "code_files": 0,
+        "lines": 0,
+        "size": 0,
+        "extensions": Counter(),
+    }
+
+    for current_root, dirs, files in os.walk(root):
+
+        dirs[:] = [
+            d for d in dirs
+            if d not in IGNORED_DIRS
+        ]
+
+        stats["directories"] += len(dirs)
+
+        for filename in files:
+            file_path = Path(current_root) / filename
+
+            try:
+                file_size = file_path.stat().st_size
+                stats["size"] += file_size
+                stats["files"] += 1
+
+                extension = file_path.suffix.lower()
+
+                if extension:
+                    stats["extensions"][extension] += 1
+
+                if extension in CODE_EXTENSIONS:
+                    stats["code_files"] += 1
+
+                    try:
+                        with open(
+                            file_path,
+                            "r",
+                            encoding="utf-8",
+                            errors="ignore"
+                        ) as file:
+                            stats["lines"] += sum(
+                                1 for _ in file
+                            )
+
+                    except (PermissionError, OSError):
+                        pass
+
+            except (PermissionError, OSError):
+                continue
+
+    return stats
+
+
+# --------------------------------------------------
+# Git Integration
+# --------------------------------------------------
+
+def get_git_info(root):
+    """Return Git repository information."""
+
+    git_dir = Path(root) / ".git"
+
+    if not git_dir.exists():
+        return {
+            "is_repo": False,
+            "branch": "N/A",
+            "status": "Not a Git repository",
+            "commits": "N/A",
+        }
+
+    def run_git(command):
+        try:
+            result = subprocess.run(
+                command,
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            return result.stdout.strip()
+        except Exception:
+            return ""
+
+    branch = run_git([
+        "git", "branch", "--show-current"
+    ]) or "detached"
+
+    status_output = run_git([
+        "git", "status", "--porcelain"
+    ])
+
+    commit_count = run_git([
+        "git", "rev-list", "--count", "HEAD"
+    ]) or "0"
+
+    return {
+        "is_repo": True,
+        "branch": branch,
+        "status": (
+            "Clean working tree"
+            if not status_output
+            else f"{len(status_output.splitlines())} changed item(s)"
+        ),
+        "commits": commit_count,
+    }
+
+
+# --------------------------------------------------
+# Display
+# --------------------------------------------------
+
+def display_report(root, stats, git):
+    project_name = Path(root).resolve().name
+
+    print()
+    print("╔══════════════════════════════════════════════════════════╗")
+    print("║                     PULSEFORGE                           ║")
+    print("║          Developer Project Intelligence CLI              ║")
+    print("╚══════════════════════════════════════════════════════════╝")
+
+    title(f"PROJECT: {project_name}")
+
+    print(f"  Location       : {Path(root).resolve()}")
+    print(f"  Files          : {stats['files']}")
+    print(f"  Directories    : {stats['directories']}")
+    print(f"  Code files     : {stats['code_files']}")
+    print(f"  Estimated LOC  : {stats['lines']}")
+    print(f"  Project size   : {format_size(stats['size'])}")
+
+    title("GIT STATUS")
+
+    print(f"  Repository     : {'Yes' if git['is_repo'] else 'No'}")
+    print(f"  Branch         : {git['branch']}")
+    print(f"  Working tree   : {git['status']}")
+    print(f"  Total commits  : {git['commits']}")
+
+    title("FILE EXTENSIONS")
+
+    if stats["extensions"]:
+        for extension, count in stats["extensions"].most_common(12):
+            print(f"  {extension or '[no extension]':15} {count}")
+    else:
+        print("  No files detected.")
+
+    title("SUMMARY")
+
+    print(
+        f"  Scanned {stats['files']} files across "
+        f"{stats['directories']} directories."
+    )
+
+    print()
+    print("  PulseForge scan completed successfully.")
+    print()
+
+
+# --------------------------------------------------
+# Main
+# --------------------------------------------------
+
+def main():
+    root = sys.argv[1] if len(sys.argv) > 1 else "."
+
+    if not os.path.exists(root):
+        print(f"Error: Path does not exist: {root}")
+        sys.exit(1)
+
+    if not os.path.isdir(root):
+        print(f"Error: Path is not a directory: {root}")
+        sys.exit(1)
+
+    stats = scan_project(root)
+    git = get_git_info(root)
+
+    display_report(root, stats, git)
+
+
+if __name__ == "__main__":
+    main()
